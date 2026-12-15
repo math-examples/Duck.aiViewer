@@ -1,16 +1,702 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome</title>
-  <style>
-    body { font-family: system-ui; max-width: 800px; margin: 4rem auto; padding: 0 2rem; }
-    h1 { color: #0969da; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Duck.ai Chat Viewer</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" media="(prefers-color-scheme: light)" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github.min.css">
+<link rel="stylesheet" media="(prefers-color-scheme: dark)" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css">
+
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1c1c1e;
+    --muted: #6e6e73;
+    --border: #e5e5ea;
+    --user-bg: #f0f0f3;
+    --accent: #de5833;
+    --code-bg: #f6f8fa;
+    --btn-bg: #ffffff;
+    --header-bg: rgba(255, 255, 255, 0.72);
+    --composer-bg: #f4f4f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161618;
+      --fg: #f2f2f4;
+      --muted: #9a9aa0;
+      --border: #2c2c30;
+      --user-bg: #2a2a2e;
+      --code-bg: #161b22;
+      --btn-bg: #222226;
+      --header-bg: rgba(22, 22, 24, 0.72);
+      --composer-bg: #222226;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Noto Sans SC", "Noto Sans", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Frosted sticky header */
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+    background: var(--header-bg);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    backdrop-filter: saturate(180%) blur(16px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent); flex-shrink: 0;
+  }
+  .brand-text { min-width: 0; }
+  .brand-title { font-weight: 600; font-size: 15px; }
+  .brand-sub {
+    font-size: 12px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .open-btn {
+    flex-shrink: 0;
+    font: inherit; font-size: 14px; font-weight: 500;
+    padding: 7px 14px; border-radius: 999px;
+    border: 1px solid var(--accent); color: var(--accent);
+    background: transparent; cursor: pointer;
+  }
+  .open-btn:hover { background: var(--accent); color: #fff; }
+  #file-input { display: none; }
+
+  /* Chat area */
+  main {
+    flex: 1;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 20px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+  }
+  .turn { margin: 18px 0; }
+  .turn.user { display: flex; flex-direction: column; align-items: flex-end; }
+  .bubble {
+    max-width: 82%;
+    background: var(--user-bg);
+    padding: 10px 16px;
+    border-radius: 18px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .turn-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .model-name {
+    font-size: 13px; font-weight: 600; color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .md { overflow-wrap: anywhere; }
+  .md p { margin: 0.6em 0; }
+  .md h1, .md h2, .md h3, .md h4 { line-height: 1.3; margin: 1em 0 0.4em; }
+  .md ul, .md ol { padding-inline-start: 1.4em; }
+  .md blockquote {
+    margin: 0.6em 0; padding-inline-start: 12px;
+    border-inline-start: 3px solid var(--accent); color: var(--muted);
+  }
+  .md a { color: var(--accent); }
+  .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
+  .md th, .md td { border: 1px solid var(--border); padding: 6px 10px; }
+  .md img { max-width: 100%; }
+  .md :not(pre) > code {
+    background: var(--code-bg);
+    padding: 0.15em 0.35em;
+    border-radius: 5px;
+    font-size: 0.9em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-wrap: anywhere;
+  }
+
+  .turn-actions { display: flex; gap: 8px; margin-top: 6px; }
+  .icon-btn {
+    font: inherit; font-size: 12px;
+    padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--btn-bg); color: var(--muted);
+    cursor: pointer;
+  }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* Code blocks */
+  .code-block {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 12px 0;
+    background: var(--code-bg);
+  }
+  .code-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .code-lang { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .code-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .code-btn {
+    font: inherit; font-size: 12px;
+    padding: 4px 10px; border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--btn-bg); color: inherit;
+    cursor: pointer;
+  }
+  .code-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .code-block pre {
+    margin: 0;
+    padding: 12px;
+    background: transparent;
+    white-space: pre-wrap;      /* every line wraps */
+    overflow-wrap: anywhere;    /* long words and URLs wrap too */
+    word-break: break-word;
+    overflow-x: hidden;         /* no horizontal scrolling */
+  }
+  .code-block pre code {
+    background: none !important;
+    white-space: inherit;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 0;
+  }
+  .code-panel { border-top: 1px solid var(--border); }
+  .code-panel[hidden] { display: none; }
+  .code-frame {
+    width: 100%;
+    height: 320px;
+    border: 0;
+    background: #fff;
+    display: block;
+  }
+  .code-frame.run { height: 180px; background: var(--bg); }
+
+  .empty-state {
+    text-align: center;
+    color: var(--muted);
+    padding: 60px 16px;
+  }
+  .empty-state h2 { color: var(--fg); font-size: 20px; margin: 0 0 8px; }
+  .empty-state p { margin: 0 0 18px; }
+
+  /* Read-only composer (decorative) */
+  .composer {
+    position: sticky;
+    bottom: 0;
+    padding: 10px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: linear-gradient(to bottom, transparent, var(--bg) 30%);
+  }
+  .composer-box {
+    max-width: 760px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 12px 12px 18px;
+    border-radius: 22px;
+    background: var(--composer-bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    user-select: none;
+    pointer-events: none;
+  }
+  .composer-send {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(90px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    background: var(--fg);
+    color: var(--bg);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+    z-index: 60;
+  }
+  .toast.show { opacity: 1; }
+
+  .drop-overlay {
+    position: fixed; inset: 0;
+    display: none;
+    align-items: center; justify-content: center;
+    background: rgba(222, 88, 51, 0.12);
+    border: 3px dashed var(--accent);
+    color: var(--accent);
+    font-size: 18px; font-weight: 600;
+    z-index: 50;
+    pointer-events: none;
+  }
+  .drop-overlay.show { display: flex; }
+</style>
 </head>
 <body>
-  <h1>🚀 Site is live</h1>
-  <p>Push changes to this branch and GitHub Pages updates automatically.</p>
+
+<header class="app-header">
+  <div class="brand">
+    <span class="brand-dot"></span>
+    <div class="brand-text">
+      <div class="brand-title">Duck.ai Chat Viewer</div>
+      <div class="brand-sub" id="file-sub">No file loaded</div>
+    </div>
+  </div>
+  <label class="open-btn" for="file-input">Open .txt</label>
+  <input type="file" id="file-input" accept=".txt,text/plain">
+</header>
+
+<main id="chat">
+  <div class="empty-state" id="empty">
+    <h2>Open a Duck.ai export</h2>
+    <p>Choose your exported .txt file, or drag and drop it anywhere on this page.</p>
+  </div>
+</main>
+
+<div class="composer" aria-hidden="true">
+  <div class="composer-box">
+    <span>Ask Duck.ai anything</span>
+    <span class="composer-send"></span>
+  </div>
+</div>
+
+<div class="drop-overlay" id="drop-overlay">Drop your .txt file here</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Constants ---------- */
+
+  // A date somewhere on a line (ISO, slash/dot, or Chinese format)
+  const DATE_RE = /\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\d{4}年\d{1,2}月\d{1,2}日/;
+  const FENCE_RE = /^\s*(```|~~~)/;
+  const SEP_RE = /^\s*={3,}\s*$/;
+  const COMMENT_RE = /^\s*<!--.*-->\s*$/;
+  const PREAMBLE_RE = /duck\.ai|duckduckgo\.com/i;
+  const COLON_END_RE = /[:：]\s*$/;
+
+  const LANG_ALIASES = {
+    js: 'javascript', jsx: 'javascript', mjs: 'javascript',
+    ts: 'typescript', tsx: 'typescript',
+    py: 'python', rb: 'ruby', sh: 'bash', zsh: 'bash', shell: 'bash',
+    md: 'markdown', yml: 'yaml', htm: 'xml', html: 'xml', xhtml: 'xml',
+    c: 'c', 'c++': 'cpp', cs: 'csharp', kt: 'kotlin', rs: 'rust', golang: 'go'
+  };
+
+  const EXT_MAP = {
+    javascript: 'js', js: 'js', jsx: 'jsx', typescript: 'ts', ts: 'ts', tsx: 'tsx',
+    python: 'py', py: 'py', html: 'html', htm: 'html', xhtml: 'html',
+    css: 'css', json: 'json', markdown: 'md', md: 'md', bash: 'sh', sh: 'sh',
+    java: 'java', c: 'c', cpp: 'cpp', 'c++': 'cpp', csharp: 'cs', cs: 'cs',
+    go: 'go', rust: 'rs', rs: 'rs', ruby: 'rb', php: 'php', sql: 'sql',
+    xml: 'xml', yaml: 'yml', yml: 'yml'
+  };
+
+  // Registries reset on every render; blocks reference them by index
+  const codeRegistry = [];
+  const responseRegistry = [];
+
+  /* ---------- Utilities ---------- */
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function toJsStringLiteral(s) {
+    return JSON.stringify(s)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1400);
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      // Fallback for file:// pages where the Clipboard API may be restricted
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  function downloadText(text, filename) {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ---------- Syntax highlighting ---------- */
+
+  function highlightCode(code, lang) {
+    try {
+      if (window.hljs) {
+        const name = LANG_ALIASES[lang] || lang;
+        if (name && hljs.getLanguage(name)) {
+          return hljs.highlight(code, { language: name, ignoreIllegals: true }).value;
+        }
+        return hljs.highlightAuto(code).value;
+      }
+    } catch (e) { /* fall through to plain text */ }
+    return esc(code);
+  }
+
+  /* ---------- Markdown setup ---------- */
+
+  function codeBlockHTML(code, lang) {
+    const idx = codeRegistry.push({ code, lang }) - 1;
+    const isHtml = ['html', 'htm', 'xhtml'].includes(lang);
+    const isJs = ['javascript', 'js', 'jsx'].includes(lang);
+
+    const previewBtn = isHtml
+      ? '<button class="code-btn" data-act="preview">Preview</button>' : '';
+    const runBtn = isJs
+      ? '<button class="code-btn" data-act="run">Run</button>' : '';
+
+    return (
+      '<div class="code-block" data-idx="' + idx + '">' +
+        '<div class="code-toolbar">' +
+          '<span class="code-lang">' + esc(lang || 'text') + '</span>' +
+          '<div class="code-actions">' +
+            previewBtn + runBtn +
+            '<button class="code-btn" data-act="copy">Copy</button>' +
+            '<button class="code-btn" data-act="download">Download</button>' +
+          '</div>' +
+        '</div>' +
+        '<pre><code class="hljs">' + highlightCode(code, lang) + '</code></pre>' +
+        '<div class="code-panel" hidden></div>' +
+      '</div>'
+    );
+  }
+
+  if (window.marked) {
+    marked.use({
+      gfm: true,
+      breaks: true,
+      renderer: {
+        code(code, infostring) {
+          const lang = (infostring || '').trim().split(/\s+/)[0].toLowerCase();
+          return codeBlockHTML(code, lang);
+        }
+      }
+    });
+  }
+
+  /* ---------- Code execution ---------- */
+
+  function buildRunDoc(code) {
+    return `<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 12px; font-size: 14px; color: #1c1c1e; background: transparent; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 6px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .log-warn { color: #b58900; }
+  .log-error { color: #c0392b; }
+  @media (prefers-color-scheme: dark) { body { color: #f2f2f4; } }
+</style></head>
+<body><div id="out"></div>
+<script>
+(function () {
+  var out = document.getElementById('out');
+  function fmt(a) {
+    if (typeof a === 'string') return a;
+    if (a instanceof Error) return a.stack || a.message;
+    try { return JSON.stringify(a); } catch (e) { return String(a); }
+  }
+  function show(args, cls) {
+    var p = document.createElement('pre');
+    if (cls) p.className = cls;
+    p.textContent = args.map(fmt).join(' ');
+    out.appendChild(p);
+  }
+  ['log', 'info', 'warn', 'error'].forEach(function (m) {
+    console[m] = function () {
+      show(Array.prototype.slice.call(arguments), m === 'warn' ? 'log-warn' : (m === 'error' ? 'log-error' : ''));
+    };
+  });
+  window.addEventListener('error', function (e) { show([e.error || e.message], 'log-error'); });
+  window.addEventListener('unhandledrejection', function (e) { show([e.reason], 'log-error'); });
+  var src = ${toJsStringLiteral(code)};
+  try { (0, eval)(src); } catch (e) { show([e], 'log-error'); }
+})();
+<\/script></body></html>`;
+  }
+
+  /* ---------- Chat parsing ---------- */
+
+  function parseChat(text) {
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const turns = [];
+    let cur = null;
+    let inFence = false;
+    let fenceMark = '';
+    let seenTurn = false;
+
+    for (const line of lines) {
+      // Track fenced code blocks so their contents never look like headers
+      const fm = line.match(FENCE_RE);
+      if (fm) {
+        if (!inFence) { inFence = true; fenceMark = fm[1]; }
+        else if (fm[1] === fenceMark) { inFence = false; }
+        if (cur) cur.lines.push(line);
+        continue;
+      }
+      if (inFence) { if (cur) cur.lines.push(line); continue; }
+
+      if (SEP_RE.test(line) || COMMENT_RE.test(line)) continue;
+      if (!seenTurn && PREAMBLE_RE.test(line)) continue;
+
+      const trimmed = line.trim();
+      if (trimmed && DATE_RE.test(trimmed) && COLON_END_RE.test(trimmed)) {
+        cur = { role: 'user', meta: trimmed.replace(COLON_END_RE, ''), lines: [] };
+        turns.push(cur);
+        seenTurn = true;
+        continue;
+      }
+      if (trimmed && trimmed.length <= 40 && COLON_END_RE.test(trimmed)) {
+        cur = { role: 'assistant', meta: trimmed.replace(COLON_END_RE, ''), lines: [] };
+        turns.push(cur);
+        seenTurn = true;
+        continue;
+      }
+
+      if (cur) cur.lines.push(line);
+    }
+
+    return turns.map(t => ({
+      role: t.role,
+      meta: t.meta,
+      text: t.lines.join('\n').trim()
+    }));
+  }
+
+  /* ---------- Rendering ---------- */
+
+  function renderChat(turns, fileName) {
+    const chat = document.getElementById('chat');
+    codeRegistry.length = 0;
+    responseRegistry.length = 0;
+
+    if (!turns.length) {
+      chat.innerHTML =
+        '<div class="empty-state"><h2>No conversation found</h2>' +
+        '<p>This file does not match the Duck.ai export format.</p></div>';
+      document.getElementById('file-sub').textContent = fileName;
+      return;
+    }
+
+    const parts = turns.map(t => {
+      if (t.role === 'user') {
+        return (
+          '<div class="turn user">' +
+            '<div class="bubble" dir="auto">' + esc(t.text) + '</div>' +
+            '<div class="turn-meta">' + esc(t.meta) + '</div>' +
+          '</div>'
+        );
+      }
+      const idx = responseRegistry.push(t.text) - 1;
+      const html = window.marked ? marked.parse(t.text) : esc(t.text);
+      return (
+        '<div class="turn assistant" data-ridx="' + idx + '">' +
+          '<div class="model-name">' + esc(t.meta) + '</div>' +
+          '<div class="md" dir="auto">' + html + '</div>' +
+          '<div class="turn-actions">' +
+            '<button class="icon-btn" data-act="copy-response">Copy response</button>' +
+          '</div>' +
+        '</div>'
+      );
+    });
+
+    chat.innerHTML = parts.join('');
+
+    // Render math everywhere except code
+    if (typeof renderMathInElement === 'function') {
+      chat.querySelectorAll('.md').forEach(el => {
+        renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '$', right: '$', display: false }
+          ],
+          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
+          throwOnError: false
+        });
+      });
+    }
+
+    document.getElementById('file-sub').textContent =
+      fileName + ' · ' + turns.length + ' messages';
+    window.scrollTo({ top: 0 });
+  }
+
+  /* ---------- File loading ---------- */
+
+  async function loadFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const turns = parseChat(text);
+      renderChat(turns, file.name);
+    } catch (e) {
+      toast('Could not read this file');
+    }
+  }
+
+  document.getElementById('file-input').addEventListener('change', e => {
+    loadFile(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  /* ---------- Drag and drop ---------- */
+
+  const overlay = document.getElementById('drop-overlay');
+  let dragDepth = 0;
+
+  window.addEventListener('dragenter', e => {
+    e.preventDefault();
+    dragDepth++;
+    overlay.classList.add('show');
+  });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('dragleave', e => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) overlay.classList.remove('show');
+  });
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    dragDepth = 0;
+    overlay.classList.remove('show');
+    const file = e.dataTransfer && e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  /* ---------- Buttons: copy, download, preview, run ---------- */
+
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+
+    // Assistant response copy
+    if (act === 'copy-response') {
+      const turn = btn.closest('.turn');
+      const text = responseRegistry[Number(turn.dataset.ridx)] || '';
+      const ok = await copyText(text);
+      toast(ok ? 'Response copied' : 'Copy failed');
+      return;
+    }
+
+    const block = btn.closest('.code-block');
+    if (!block) return;
+    const rec = codeRegistry[Number(block.dataset.idx)];
+    if (!rec) return;
+
+    if (act === 'copy') {
+      const ok = await copyText(rec.code);
+      toast(ok ? 'Code copied' : 'Copy failed');
+      return;
+    }
+
+    if (act === 'download') {
+      const ext = EXT_MAP[rec.lang] || 'txt';
+      downloadText(rec.code, 'code-' + Date.now() + '.' + ext);
+      toast('Downloading…');
+      return;
+    }
+
+    if (act === 'preview' || act === 'run') {
+      const panel = block.querySelector('.code-panel');
+      if (!panel.dataset.built) {
+        const frame = document.createElement('iframe');
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.className = 'code-frame' + (act === 'run' ? ' run' : '');
+        frame.srcdoc = act === 'preview' ? rec.code : buildRunDoc(rec.code);
+        panel.appendChild(frame);
+        panel.dataset.built = '1';
+        panel.hidden = false;
+      } else {
+        panel.hidden = !panel.hidden;
+      }
+    }
+  });
+
+  /* ---------- Initial state ---------- */
+
+  if (typeof marked === 'undefined') toast('Markdown library failed to load');
+})();
+</script>
 </body>
 </html>
